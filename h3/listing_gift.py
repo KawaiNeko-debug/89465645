@@ -7,15 +7,18 @@ from urllib.parse import urlsplit, urlunsplit
 MONTHLY_GIFT_DAY = 1
 MONTHLY_GIFT_SPECIAL_DATE = "2026-10-22"
 MONTHLY_GIFT_REGULAR_START = "2026-11-01"
+MONTHLY_GIFT_OLD_SPECIAL_DATE = "2026-12-08"
+MONTHLY_GIFT_OLD_REGULAR_START = "2027-01-01"
 MONTHLY_GIFT_PAGE_PATH = "/pages/coupon-page/index?id=43"
 MONTHLY_GIFT_API_PATH = "/api/appPlatform/couponPage/receiveCoupon"
 MONTHLY_GIFT_ID = 43
-MONTHLY_GIFT_GROUP_PREFIXES = ("wudi", "ld", "yyy", "new")
+MONTHLY_GIFT_GROUP_PREFIXES = ("old", "wudi", "ld", "yyy", "new")
 MONTHLY_GIFT_TEST_GROUP = "gift_test"
 # Legacy names are retained so existing result fields and imports remain compatible.
-LISTING_GIFT_DATES = {MONTHLY_GIFT_SPECIAL_DATE}
+LISTING_GIFT_DATES = {MONTHLY_GIFT_SPECIAL_DATE, MONTHLY_GIFT_OLD_SPECIAL_DATE}
 LISTING_GIFT_PATH = MONTHLY_GIFT_PAGE_PATH
-GIFT_GROUP_RE = re.compile(r"(?:wudi|ld|yyy|new)(?:[1-9]|1[0-9]|20)$")
+GIFT_GROUP_RE = re.compile(r"(?:old|wudi|ld|yyy|new)(?:[1-9]|1[0-9]|20)$")
+OLD_GIFT_GROUP_RE = re.compile(r"old(?:[1-9]|1[0-9]|20)$")
 
 
 def monthly_gift_origin(base_url: str) -> str:
@@ -63,7 +66,7 @@ def is_listing_gift_date(value) -> bool:
         parsed = date.fromisoformat(text)
     except ValueError:
         return False
-    return text == MONTHLY_GIFT_SPECIAL_DATE or (
+    return text in {MONTHLY_GIFT_SPECIAL_DATE, MONTHLY_GIFT_OLD_SPECIAL_DATE} or (
         text >= MONTHLY_GIFT_REGULAR_START and parsed.day == MONTHLY_GIFT_DAY
     )
 
@@ -74,7 +77,15 @@ def is_monthly_gift_group(group_code: str) -> bool:
 
 
 def should_claim_listing_gift(value, group_code: str = "") -> bool:
-    return is_listing_gift_date(value) and is_monthly_gift_group(group_code)
+    text = date_part(value)
+    group = str(group_code or "").strip().lower()
+    if text == MONTHLY_GIFT_OLD_SPECIAL_DATE:
+        return bool(OLD_GIFT_GROUP_RE.fullmatch(group))
+    if not is_listing_gift_date(text) or not is_monthly_gift_group(group):
+        return False
+    if OLD_GIFT_GROUP_RE.fullmatch(group):
+        return text >= MONTHLY_GIFT_OLD_REGULAR_START
+    return True
 
 
 def gift_identity(task_date) -> dict:

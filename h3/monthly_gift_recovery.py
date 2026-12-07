@@ -15,7 +15,7 @@ try:
                                dispatch_summary, download_batches, encode_chain_state,
                                load_chain_state, github_context)
     from mixed_results import sanitized, identity
-    from listing_gift import (is_listing_gift_date, is_monthly_gift_group,
+    from listing_gift import (is_listing_gift_date, should_claim_listing_gift,
                               gift_result_success, gift_result_rank)
     from merge_results import LISTING_GIFT_FIELDS, pick_result
     from retry_components import component_status
@@ -26,7 +26,7 @@ except ImportError:
                                   dispatch_summary, download_batches, encode_chain_state,
                                   load_chain_state, github_context)
     from h3.mixed_results import sanitized, identity
-    from h3.listing_gift import (is_listing_gift_date, is_monthly_gift_group,
+    from h3.listing_gift import (is_listing_gift_date, should_claim_listing_gift,
                                  gift_result_success, gift_result_rank)
     from h3.merge_results import LISTING_GIFT_FIELDS, pick_result
     from h3.retry_components import component_status
@@ -84,7 +84,7 @@ def recovery_state(orchestration_id, ref, task_date, counts, baseline=None):
     if not is_listing_gift_date(task_date):
         raise ValueError('not a monthly gift claim date')
     selected = {code: count for code, count in counts.items()
-                if is_monthly_gift_group(code) and code != 'gift_test'}
+                if should_claim_listing_gift(task_date, code) and code != 'gift_test'}
     state = new_chain_state(orchestration_id, ref, task_date, group_counts=selected)
     state.update(gift_recovery=True, component_scope=['gift', 'coupons'])
     if baseline:

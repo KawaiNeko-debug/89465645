@@ -61,10 +61,21 @@ def gift_row(**overrides):
     ('2026-09-19', False), ('2026-09-20', False), ('2026-10-01', False),
     ('2026-10-22', True), ('2026-10-23', False), ('2026-10-30', False),
     ('2026-11-01', True), ('2026-11-30', False), ('2026-12-01', True),
+    ('2026-12-08', False),
     ('2027-01-01', True), ('2027-02-01', True), ('2027-02-30', False),
 ])
 def test_monthly_dates(day, expected):
     assert should_claim_listing_gift(day, 'wudi1') is expected
+
+
+@pytest.mark.parametrize('day,expected', [
+    ('2026-10-22', False), ('2026-11-01', False), ('2026-12-01', False),
+    ('2026-12-08', True), ('2026-12-09', False), ('2027-01-01', True),
+])
+def test_old_group_starts_with_december_special_recovery(day, expected):
+    assert should_claim_listing_gift(day, 'old1') is expected
+    assert not should_claim_listing_gift(day, 'll1')
+    assert not should_claim_listing_gift(day, 'zh20')
 
 
 def test_checkpoint_is_monthly_and_credential_free():
@@ -290,6 +301,18 @@ def test_recovery_batches_are_scoped_and_exclude_other_groups(count, parts):
     accounts = batch_accounts(loaded, 'batch-1')
     assert all(row['retry_components'] == 'gift,coupons' for row in accounts)
     assert set(loaded['group_counts']) == {'wudi1'}
+
+
+def test_december_special_recovery_selects_only_old_groups():
+    state = recovery_state('123', 'main', '2026-12-08', {
+        'old1': 2, 'old20': 1, 'wudi1': 4, 'ld1': 3, 'yyy1': 2,
+        'll1': 5, 'zh1': 6, 'gift_test': 1,
+    })
+    assert state['group_counts'] == {'old1': 2, 'old20': 1}
+    accounts = [account for batch in state['batches']
+                for account in batch_accounts(state, batch['batch_id'])]
+    assert len(accounts) == 3
+    assert all(account['source_group'].startswith('old') for account in accounts)
 
 
 def test_missing_recovery_result_never_expands_to_sign_or_lottery(tmp_path):
