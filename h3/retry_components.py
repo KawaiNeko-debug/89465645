@@ -154,7 +154,31 @@ def retry_components(row: dict | None) -> list[str]:
     if truthy(row.get("password_error")) or truthy(row.get("account_format_error")):
         return []
     status = component_status(row)
-    return [name for name in COMPONENTS if not status.get(name, False)]
+    exhausted_box = box_retry_exhausted(row)
+    return [
+        name for name in COMPONENTS
+        if not status.get(name, False)
+        and not (name == "box_lottery" and exhausted_box)
+    ]
+
+
+def box_retry_exhausted(row: dict) -> bool:
+    rows = row.get("box_lottery")
+    if not isinstance(rows, list) or not rows:
+        return False
+    # A successful draw with a pending claim is still retryable so the prize
+    # is not lost; only unrecoverable draw failures are exhausted.
+    if any(
+        isinstance(item, dict)
+        and truthy(item.get("draw_success"))
+        and not truthy(item.get("claim_success"))
+        for item in rows[:2]
+    ):
+        return False
+    return any(
+        isinstance(item, dict) and truthy(item.get("retry_exhausted"))
+        for item in rows[:2]
+    )
 
 
 def scoped_retry_components(

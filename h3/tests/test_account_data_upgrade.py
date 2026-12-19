@@ -225,6 +225,30 @@ class DynamicLotteryTests(unittest.TestCase):
         })
         self.assertNotIn("box_lottery", retry_components(row))
 
+    def test_exhausted_box_lottery_does_not_retry_but_pending_claim_does(self):
+        row = record(1, 0)
+        row.update({
+            "token_extracted": True,
+            "points_fetch_success": True,
+            "account_data_fetch_success": True,
+            "box_lottery_required": True,
+            "box_lottery": [
+                {"draw_success": False, "terminal": False, "retry_exhausted": True},
+                {"draw_success": False, "terminal": False, "retry_exhausted": True},
+            ],
+            "vote_required": False,
+            "listing_gift_required": False,
+        })
+        row["account_data"].update({
+            "balance_fetch_success": True,
+            "invoice_fetch_success": True,
+            "pcb_order_fetch_success": True,
+            "coupon_fetch_success": True,
+        })
+        self.assertNotIn("box_lottery", retry_components(row))
+        row["box_lottery"][0].update(draw_success=True, claim_success=False)
+        self.assertIn("box_lottery", retry_components(row))
+
     def test_box_lottery_runs_after_sign_risk_control(self):
         self.assertTrue(
             can_run_box_lottery_after_sign(True, False, False, True, False)

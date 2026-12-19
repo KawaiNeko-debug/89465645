@@ -3055,6 +3055,12 @@ class ApiClient:
             if retry_round < retry_rounds - 1:
                 log(f"账号{self.account_index} - 纸盒抽奖本轮未完成，立即进入第 {retry_round + 2} 轮")
                 time.sleep(random.uniform(2, 4))
+        if not box_lottery_complete(True, self.box_lottery):
+            for record in self.box_lottery[:2]:
+                if (isinstance(record, dict)
+                        and not truthy(record.get("draw_success"))
+                        and not truthy(record.get("terminal"))):
+                    record["retry_exhausted"] = True
         return box_lottery_complete(True, self.box_lottery)
 
     def execute_campaign_vote(self) -> bool:
@@ -3582,7 +3588,7 @@ def sign_in_account(
                 pace_jitter = safe_float(os.getenv("PROTOCOL_PACING_JITTER_SECONDS"), 0.0) or 0.0
                 if pace_min > 0 or pace_jitter > 0:
                     time.sleep(max(0.0, pace_min + random.uniform(0, max(0.0, pace_jitter))))
-                for protocol_attempt in range(2):
+                for protocol_attempt in range(3):
                     protocol_bundle = protocol_login_bundle(username, password)
                     if isinstance(protocol_bundle, dict) and protocol_bundle.get("ok"):
                         protocol_used = True
@@ -3596,8 +3602,8 @@ def sign_in_account(
                     reason = ""
                     if isinstance(protocol_bundle, dict):
                         reason = str(protocol_bundle.get("error") or "")
-                    if protocol_attempt == 0:
-                        log(f"账号{account_index} - ⚠️ 协议登录首次失败，立即重试: {redact_sensitive(reason[:120])}")
+                    if protocol_attempt < 2:
+                        log(f"账号{account_index} - ⚠️ 协议登录第{protocol_attempt + 1}次失败，立即重试: {redact_sensitive(reason[:120])}")
                         time.sleep(2)
                     else:
                         log(f"账号{account_index} - ⚠️ 协议登录失败，回退浏览器登录: {redact_sensitive(reason[:120])}")
