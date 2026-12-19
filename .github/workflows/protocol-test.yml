@@ -1,0 +1,163 @@
+name: protocol-login-test
+
+run-name: protocol-${{ inputs.orchestration_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      orchestration_id:
+        required: true
+        type: string
+        default: protocol20
+      max_accounts:
+        required: false
+        type: string
+        default: "20"
+
+env:
+  GROUP_ACCOUNTS: ${{ secrets.wudi3 }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      count: ${{ steps.matrix.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        shell: bash
+        env:
+          MAX_ACCOUNTS: ${{ inputs.max_accounts }}
+        run: |
+          python - <<'PY'
+          import json, os
+          raw = os.environ.get("GROUP_ACCOUNTS", "")
+          lines = [line.strip() for line in raw.splitlines() if line.strip() and "," in line]
+          requested = int(os.environ.get("MAX_ACCOUNTS") or 0)
+          count = min(requested if requested > 0 else len(lines), len(lines))
+          if count < 1:
+              raise SystemExit("no accounts found in group secret")
+          matrix = {
+              "include": [
+                  {"account_index": index, "execution_order": order}
+                  for order, index in enumerate(range(1, count + 1), start=1)
+              ]
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+              handle.write("count=" + str(count) + "\n")
+          print("protocol_test_accounts=" + str(count))
+          PY
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    env:
+      BASE_URL: ${{ secrets.BASE_URL }}
+      PASSPORT_URL: ${{ secrets.PASSPORT_URL }}
+      MEMBER_API_BASE: ${{ secrets.MEMBER_API_BASE }}
+      HEADER_ACCESS_TOKEN: ${{ secrets.HEADER_ACCESS_TOKEN }}
+      HEADER_CLIENT_TYPE: ${{ secrets.HEADER_CLIENT_TYPE }}
+      HEADER_SECRET_KEY: ${{ secrets.HEADER_SECRET_KEY }}
+      PROTOCOL_PORTAL_APP_ID: ${{ secrets.PROTOCOL_PORTAL_APP_ID }}
+      PROTOCOL_MOBILE_APP_ID: ${{ secrets.PROTOCOL_MOBILE_APP_ID }}
+      PROTOCOL_MEMBER_APP_ID: ${{ secrets.PROTOCOL_MEMBER_APP_ID }}
+      GROUP_CODE: wudi3
+      ACCOUNT_INDEX: ${{ matrix.account_index }}
+      EXECUTION_ORDER: ${{ matrix.execution_order }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install protocol dependencies
+        run: python -m pip install --quiet requests numpy Pillow
+      - name: Prepare account credentials
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          raw = os.environ.get("GROUP_ACCOUNTS", "")
+          lines = [line.strip() for line in raw.splitlines() if line.strip() and "," in line]
+          username, password = lines[int(os.environ["ACCOUNT_INDEX"]) - 1].split(",", 1)
+          print("::add-mask::" + username)
+          print("::add-mask::" + password)
+          with open(".account-credentials", "w", encoding="utf-8") as handle:
+              handle.write(username + "\n" + password + "\n")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              handle.write("ACCOUNT_CREDENTIAL_FILE=.account-credentials\n")
+          PY
+      - name: Run protocol login probe
+        run: python h3/protocol_probe.py
+      - name: Upload protocol result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: protocol-result-${{ inputs.orchestration_id }}-${{ matrix.account_index }}
+          path: result.json
+          if-no-files-found: warn
+          retention-days: 2
+      - name: Remove credentials
+        if: always()
+        run: rm -f .account-credentials
+
+  finalize:
+    needs: test
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: protocol-result-${{ inputs.orchestration_id }}-*
+          path: protocol-results
+      - name: Summarize protocol results
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob, json, os
+          files = sorted(glob.glob("protocol-results/**/result.json", recursive=True))
+          rows = []
+          for path in files:
+              with open(path, "r", encoding="utf-8") as handle:
+                  rows.append(json.load(handle))
+          keys = ["points", "sign_config", "coupons", "assets", "invoice"]
+          summary = {
+              "total": len(rows),
+              "protocol_login_success": sum(bool(row.get("protocol_login_success")) for row in rows),
+              "token_extracted": sum(bool(row.get("token_extracted")) for row in rows),
+              "all_api_success": sum(bool(row.get("all_api_success")) for row in rows),
+              "smt_status": {
+                  status: sum(1 for row in rows if str(row.get("smt_status") or "未知") == status)
+                  for status in ("有", "无", "未知")
+              },
+              "api": {
+                  key: sum(bool((row.get("api") or {}).get(key)) for row in rows)
+                  for key in keys
+              },
+              "status": {},
+          }
+          for row in rows:
+              status = str(row.get("status") or "unknown")
+              summary["status"][status] = summary["status"].get(status, 0) + 1
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          with open("protocol-summary.json", "w", encoding="utf-8") as handle:
+              json.dump(summary, handle, ensure_ascii=False, indent=2)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+              handle.write("## Protocol login test\n\n")
+              handle.write("```json\n" + json.dumps(summary, ensure_ascii=False, indent=2) + "\n```\n")
+          PY
+      - name: Upload protocol summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: protocol-summary-${{ inputs.orchestration_id }}
+          path: protocol-summary.json
+          if-no-files-found: warn
+          retention-days: 2

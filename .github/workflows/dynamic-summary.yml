@@ -1,0 +1,222 @@
+name: dynamic-summary
+
+run-name: dynamic-summary-${{ inputs.orchestration_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      orchestration_id:
+        required: true
+        type: string
+      chain_state:
+        required: true
+        type: string
+      chain_mode:
+        required: false
+        default: "groups"
+        type: string
+      summary_category:
+        required: false
+        default: ""
+        type: string
+
+env:
+  TZ: Asia/Shanghai
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  old1: ${{ secrets.old1 }}
+  old2: ${{ secrets.old2 }}
+  old3: ${{ secrets.old3 }}
+  old4: ${{ secrets.old4 }}
+  old5: ${{ secrets.old5 }}
+  old6: ${{ secrets.old6 }}
+  old7: ${{ secrets.old7 }}
+  old8: ${{ secrets.old8 }}
+  old9: ${{ secrets.old9 }}
+  old10: ${{ secrets.old10 }}
+  old11: ${{ secrets.old11 }}
+  old12: ${{ secrets.old12 }}
+  old13: ${{ secrets.old13 }}
+  old14: ${{ secrets.old14 }}
+  old15: ${{ secrets.old15 }}
+  old16: ${{ secrets.old16 }}
+  old17: ${{ secrets.old17 }}
+  old18: ${{ secrets.old18 }}
+  old19: ${{ secrets.old19 }}
+  old20: ${{ secrets.old20 }}
+  new1: ${{ secrets.new1 }}
+  new2: ${{ secrets.new2 }}
+  new3: ${{ secrets.new3 }}
+  new4: ${{ secrets.new4 }}
+  new5: ${{ secrets.new5 }}
+  new6: ${{ secrets.new6 }}
+  new7: ${{ secrets.new7 }}
+  new8: ${{ secrets.new8 }}
+  new9: ${{ secrets.new9 }}
+  new10: ${{ secrets.new10 }}
+  new11: ${{ secrets.new11 }}
+  new12: ${{ secrets.new12 }}
+  new13: ${{ secrets.new13 }}
+  new14: ${{ secrets.new14 }}
+  new15: ${{ secrets.new15 }}
+  new16: ${{ secrets.new16 }}
+  new17: ${{ secrets.new17 }}
+  new18: ${{ secrets.new18 }}
+  new19: ${{ secrets.new19 }}
+  new20: ${{ secrets.new20 }}
+  wudi1: ${{ secrets.wudi1 }}
+  wudi2: ${{ secrets.wudi2 }}
+  wudi3: ${{ secrets.wudi3 }}
+  wudi4: ${{ secrets.wudi4 }}
+  wudi5: ${{ secrets.wudi5 }}
+  wudi6: ${{ secrets.wudi6 }}
+  wudi7: ${{ secrets.wudi7 }}
+  wudi8: ${{ secrets.wudi8 }}
+  wudi9: ${{ secrets.wudi9 }}
+  wudi10: ${{ secrets.wudi10 }}
+  wudi11: ${{ secrets.wudi11 }}
+  wudi12: ${{ secrets.wudi12 }}
+  wudi13: ${{ secrets.wudi13 }}
+  wudi14: ${{ secrets.wudi14 }}
+  wudi15: ${{ secrets.wudi15 }}
+  wudi16: ${{ secrets.wudi16 }}
+  wudi17: ${{ secrets.wudi17 }}
+  wudi18: ${{ secrets.wudi18 }}
+  wudi19: ${{ secrets.wudi19 }}
+  wudi20: ${{ secrets.wudi20 }}
+  ld1: ${{ secrets.ld1 }}
+  ld2: ${{ secrets.ld2 }}
+  ld3: ${{ secrets.ld3 }}
+  ld4: ${{ secrets.ld4 }}
+  ld5: ${{ secrets.ld5 }}
+  ld6: ${{ secrets.ld6 }}
+  ld7: ${{ secrets.ld7 }}
+  ld8: ${{ secrets.ld8 }}
+  ld9: ${{ secrets.ld9 }}
+  ld10: ${{ secrets.ld10 }}
+  ld11: ${{ secrets.ld11 }}
+  ld12: ${{ secrets.ld12 }}
+  ld13: ${{ secrets.ld13 }}
+  ld14: ${{ secrets.ld14 }}
+  ld15: ${{ secrets.ld15 }}
+  ld16: ${{ secrets.ld16 }}
+  ld17: ${{ secrets.ld17 }}
+  ld18: ${{ secrets.ld18 }}
+  ld19: ${{ secrets.ld19 }}
+  ld20: ${{ secrets.ld20 }}
+  yyy1: ${{ secrets.yyy1 }}
+  yyy2: ${{ secrets.yyy2 }}
+  yyy3: ${{ secrets.yyy3 }}
+  yyy4: ${{ secrets.yyy4 }}
+  yyy5: ${{ secrets.yyy5 }}
+  yyy6: ${{ secrets.yyy6 }}
+  yyy7: ${{ secrets.yyy7 }}
+  yyy8: ${{ secrets.yyy8 }}
+  yyy9: ${{ secrets.yyy9 }}
+  yyy10: ${{ secrets.yyy10 }}
+  yyy11: ${{ secrets.yyy11 }}
+  yyy12: ${{ secrets.yyy12 }}
+  yyy13: ${{ secrets.yyy13 }}
+  yyy14: ${{ secrets.yyy14 }}
+  yyy15: ${{ secrets.yyy15 }}
+  yyy16: ${{ secrets.yyy16 }}
+  yyy17: ${{ secrets.yyy17 }}
+  yyy18: ${{ secrets.yyy18 }}
+  yyy19: ${{ secrets.yyy19 }}
+  yyy20: ${{ secrets.yyy20 }}
+  ll1: ${{ secrets.ll1 }}
+  ll2: ${{ secrets.ll2 }}
+  ll3: ${{ secrets.ll3 }}
+  ll4: ${{ secrets.ll4 }}
+  ll5: ${{ secrets.ll5 }}
+  ll6: ${{ secrets.ll6 }}
+  ll7: ${{ secrets.ll7 }}
+  ll8: ${{ secrets.ll8 }}
+  ll9: ${{ secrets.ll9 }}
+  ll10: ${{ secrets.ll10 }}
+  ll11: ${{ secrets.ll11 }}
+  ll12: ${{ secrets.ll12 }}
+  ll13: ${{ secrets.ll13 }}
+  ll14: ${{ secrets.ll14 }}
+  ll15: ${{ secrets.ll15 }}
+  ll16: ${{ secrets.ll16 }}
+  ll17: ${{ secrets.ll17 }}
+  ll18: ${{ secrets.ll18 }}
+  ll19: ${{ secrets.ll19 }}
+  ll20: ${{ secrets.ll20 }}
+  zh1: ${{ secrets.zh1 }}
+  zh2: ${{ secrets.zh2 }}
+  zh3: ${{ secrets.zh3 }}
+  zh4: ${{ secrets.zh4 }}
+  zh5: ${{ secrets.zh5 }}
+  zh6: ${{ secrets.zh6 }}
+  zh7: ${{ secrets.zh7 }}
+  zh8: ${{ secrets.zh8 }}
+  zh9: ${{ secrets.zh9 }}
+  zh10: ${{ secrets.zh10 }}
+  zh11: ${{ secrets.zh11 }}
+  zh12: ${{ secrets.zh12 }}
+  zh13: ${{ secrets.zh13 }}
+  zh14: ${{ secrets.zh14 }}
+  zh15: ${{ secrets.zh15 }}
+  zh16: ${{ secrets.zh16 }}
+  zh17: ${{ secrets.zh17 }}
+  zh18: ${{ secrets.zh18 }}
+  zh19: ${{ secrets.zh19 }}
+  zh20: ${{ secrets.zh20 }}
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  summarize:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      CHAIN_STATE: ${{ inputs.chain_state }}
+      SUMMARY_CATEGORY_FILTER: ${{ inputs.summary_category }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      CONFIDENTIAL_PASSWORDS: ${{ secrets.CONFIDENTIAL_PASSWORDS }}
+      WEEKLY_BOX_STATE_KEY: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      NOTIFY_CHANNELS: telegram
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: h3/requirements.txt
+      - name: Install report dependencies
+        run: python -m pip install --timeout 60 --retries 3 requests openpyxl cryptography
+      - name: Download exact chain artifacts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: |
+          if [ "${{ inputs.chain_mode }}" = "mixed_batches" ]; then
+            python h3/mixed_batches.py download --chain-state-env CHAIN_STATE --output-dir results
+          else
+            python h3/dynamic_groups.py download --chain-state-env CHAIN_STATE --output-dir results
+          fi
+      - name: Generate and send category reports
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: python h3/category_reports.py results
+      - name: Upload category reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: category-reports-${{ inputs.orchestration_id }}
+          path: |
+            results/manifest.json
+            results/*.xlsx
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Resume daily entry after isolated recovery
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: python h3/recovery_handoff.py
