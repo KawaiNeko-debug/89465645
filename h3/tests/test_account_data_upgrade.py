@@ -225,6 +225,16 @@ class DynamicLotteryTests(unittest.TestCase):
         })
         self.assertNotIn("box_lottery", retry_components(row))
 
+    def test_skip_sign_batch_retry_stops_after_one_round(self):
+        row = record(1, 0)
+        row.update({
+            "token_extracted": False,
+            "skip_sign": True,
+            "retry_count": 1,
+            "sign_success": False,
+        })
+        self.assertEqual([], retry_components(row))
+
     def test_exhausted_box_lottery_does_not_retry_but_pending_claim_does(self):
         row = record(1, 0)
         row.update({

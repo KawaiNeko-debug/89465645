@@ -153,6 +153,12 @@ def retry_components(row: dict | None) -> list[str]:
     row = row if isinstance(row, dict) else {}
     if truthy(row.get("password_error")) or truthy(row.get("account_format_error")):
         return []
+    try:
+        retry_count = int(row.get("retry_count") or 0)
+    except (TypeError, ValueError):
+        retry_count = 0
+    if truthy(row.get("skip_sign")) and retry_count >= 1:
+        return []
     status = component_status(row)
     exhausted_box = box_retry_exhausted(row)
     return [
