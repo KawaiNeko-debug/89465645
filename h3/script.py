@@ -3590,6 +3590,7 @@ def sign_in_account(
             protocol_bundle = None
             protocol_token = ""
             protocol_smt_status = "未知"
+            protocol_password_error = False
             if truthy(os.getenv("PROTOCOL_LOGIN_ENABLED")):
                 pace_min = safe_float(os.getenv("PROTOCOL_PACING_SECONDS"), 0.0) or 0.0
                 pace_jitter = safe_float(os.getenv("PROTOCOL_PACING_JITTER_SECONDS"), 0.0) or 0.0
@@ -3609,6 +3610,8 @@ def sign_in_account(
                     reason = ""
                     if isinstance(protocol_bundle, dict):
                         reason = str(protocol_bundle.get("error") or "")
+                    if "10208" in reason or "账号或密码不正确" in reason:
+                        protocol_password_error = True
                     if protocol_attempt < 2:
                         log(f"账号{account_index} - ⚠️ 协议登录第{protocol_attempt + 1}次失败，立即重试: {redact_sensitive(reason[:120])}")
                         time.sleep(2)
@@ -3862,6 +3865,10 @@ def sign_in_account(
             secretkey = secretkey_holder['value']
             result['token_extracted'] = bool(access_token)
             result['secretkey_extracted'] = bool(secretkey)
+            if protocol_password_error and not access_token:
+                result['password_error'] = True
+                result['sign_status'] = '密码错误'
+                result['detail_reason'] = '账号或密码不正确（协议登录 10208）'
 
             if access_token:
                 client = ApiClient(access_token, secretkey, account_index, page, user_agent=ua_string)
