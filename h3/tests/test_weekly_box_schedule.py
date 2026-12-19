@@ -263,6 +263,23 @@ def test_no_chance_is_terminal_and_summary_counts_it(lottery_client):
     assert summary['box_draw_success'] == 0
 
 
+def test_transient_operation_failure_redraws_within_the_same_job(lottery_client):
+    client, _ = lottery_client
+    turn_calls = {'count': 0}
+
+    def request(method, url, **kwargs):
+        if url.endswith('/turn'):
+            turn_calls['count'] += 1
+            if turn_calls['count'] <= 2:
+                return {'success': False, 'message': '操作失败'}
+            return draw_response()
+        return {'success': True}
+
+    client._browser_fetch_json_once = Mock(side_effect=request)
+    assert client.execute_box_lottery('2026-10-06')
+    assert turn_calls['count'] == 4
+
+
 def test_unknown_result_and_runner_crash_do_not_repeat(lottery_client):
     client, store = lottery_client
     client._browser_fetch_json_once = Mock(side_effect=TimeoutError())
