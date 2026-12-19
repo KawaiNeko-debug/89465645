@@ -280,6 +280,16 @@ def test_transient_operation_failure_redraws_within_the_same_job(lottery_client)
     assert turn_calls['count'] == 4
 
 
+def test_box_lottery_ensures_missing_state_branch_before_reservation(lottery_client):
+    client, store = lottery_client
+    store.ensure_branch = Mock()
+    client._browser_fetch_json_once = Mock(
+        return_value={'success': True, 'data': {'prizeList': []}}
+    )
+    assert client.execute_box_lottery('2026-10-06')
+    assert store.ensure_branch.call_count >= 1
+
+
 def test_unknown_result_and_runner_crash_do_not_repeat(lottery_client):
     client, store = lottery_client
     client._browser_fetch_json_once = Mock(side_effect=TimeoutError())

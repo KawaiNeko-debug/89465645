@@ -225,6 +225,7 @@ class AccountCheckpoint:
         if not secret:
             raise RuntimeError('weekly state encryption key unavailable')
         self.cipher = AESGCM(hashlib.sha256(('weekly-box-v1:' + secret).encode()).digest())
+        store.ensure_branch()
         payload, self.sha = store.read(self.path)
         self.rows = []
         if payload:
