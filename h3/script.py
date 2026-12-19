@@ -1871,9 +1871,16 @@ class ApiClient:
         attempts = [
             ("requests", "GET", None),
             ("requests", "POST", {}),
-            ("browser", "GET", None),
-            ("browser", "POST", {}),
         ]
+        try:
+            page_url = str(self.page.url or "") if self.page else ""
+        except Exception:
+            page_url = ""
+        if page_url and page_url != "about:blank":
+            attempts.extend([
+                ("browser", "GET", None),
+                ("browser", "POST", {}),
+            ])
         for source, method, payload in attempts:
             if source == "requests" and method == "GET":
                 data = self._get_json_once(
@@ -3736,8 +3743,11 @@ def sign_in_account(
                 secretkey_holder['value'] = str((protocol_bundle or {}).get("secretkey") or "")
                 log(f"✅ 已提取到 token（来源: protocol）")
                 try:
-                    page.goto(BASE_URL, wait_until="commit", timeout=30000)
-                    page.wait_for_timeout(1500)
+                    if skip_sign:
+                        log(f"账号{account_index} - 跳过签到组使用协议数据，不预打开首页")
+                    else:
+                        page.goto(BASE_URL, wait_until="commit", timeout=30000)
+                        page.wait_for_timeout(1500)
                 except Exception as protocol_nav_err:
                     log(f"账号{account_index} - ⚠️ 协议登录后打开首页异常: {type(protocol_nav_err).__name__}")
             else:
