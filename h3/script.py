@@ -2938,116 +2938,123 @@ class ApiClient:
                 checkpoint.save(self.box_lottery)
 
         log(f"账号{self.account_index} - 开始执行纸盒抽奖，最多两次并自动领取奖励")
-        for index, record in enumerate(self.box_lottery, start=1):
-            if truthy(record.get("terminal")):
-                log(f"账号{self.account_index} - 纸盒抽奖第{index}次为业务终态，跳过重复请求")
-                continue
-            if truthy(record.get("draw_success")):
-                if not truthy(record.get("claim_success")):
+        retry_rounds = max(1, min(4, safe_int(os.getenv("BOX_LOTTERY_INPROCESS_ROUNDS", "3"), 3)))
+        for retry_round in range(retry_rounds):
+            for index, record in enumerate(self.box_lottery, start=1):
+                if truthy(record.get("terminal")):
+                    log(f"账号{self.account_index} - 纸盒抽奖第{index}次为业务终态，跳过重复请求")
+                    continue
+                if truthy(record.get("draw_success")):
+                    if not truthy(record.get("claim_success")):
+                        try:
+                            self._claim_box_prizes(record, persist_progress)
+                            persist_progress()
+                        except Exception:
+                            log(f"账号{self.account_index} - 领奖进度保存失败，暂停纸盒组件")
+                            return False
+                        log(
+                            f"账号{self.account_index} - 纸盒抽奖第{index}次仅补领奖励："
+                            f"{record.get('claim_status') or '未确认'}"
+                        )
+                    continue
+                if index == 1:
+                    time.sleep(10)
+                else:
+                    time.sleep(random.uniform(8, 15))
+                record["attempt"] = index
+                record["draw_time"] = current_time_text()
+                if checkpoint:
+                    # Reserve the attempt durably BEFORE sending /turn. A crash
+                    # or timeout must not cause a later Runner to draw it again.
+                    before_reservation = deepcopy(record)
+                    record.update(terminal=True, draw_status="结果未知", claim_status="未执行")
                     try:
-                        self._claim_box_prizes(record, persist_progress)
                         persist_progress()
                     except Exception:
-                        log(f"账号{self.account_index} - 领奖进度保存失败，暂停纸盒组件")
+                        record.clear()
+                        record.update(before_reservation)
+                        log(f"账号{self.account_index} - 无法安全预留抽奖次数，本次不请求抽奖")
                         return False
-                    log(
-                        f"账号{self.account_index} - 纸盒抽奖第{index}次仅补领奖励："
-                        f"{record.get('claim_status') or '未确认'}"
+                    record["terminal"] = False
+                try:
+                    response = self._browser_fetch_json_once(
+                        "POST",
+                        f"{self.base_url}{BOX_LOTTERY_TURN_PATH}",
+                        payload={"clientType": "MP-WEIXIN", "activityCode": BOX_LOTTERY_ACTIVITY_CODE},
+                        tag=f"纸盒抽奖第{index}次",
+                        dump_body_on_error=False,
+                        dump_json_on_success_false=False,
                     )
-                continue
-            if index == 1:
-                time.sleep(10)
-            else:
-                time.sleep(random.uniform(8, 15))
-            record["attempt"] = index
-            record["draw_time"] = current_time_text()
-            if checkpoint:
-                # Reserve the attempt durably BEFORE sending /turn. A crash
-                # or timeout must not cause a later Runner to draw it again.
-                before_reservation = deepcopy(record)
-                record.update(terminal=True, draw_status="结果未知", claim_status="未执行")
-                try:
+                    if not isinstance(response, dict) or response.get("success") is not True:
+                        reason = build_detail_reason(response, "抽奖未成功")
+                        record["draw_status"] = reason
+                        record["claim_status"] = "未执行"
+                        if any(marker in reason for marker in ("次数不足", "已达上限", "没有抽奖次数", "暂无抽奖机会", "暂无抽奖次数", "没有抽奖机会", "已抽完")):
+                            record["terminal"] = True
+                            record["claim_success"] = True
+                            record["claim_status"] = "业务终态"
+                            if index == 1:
+                                remaining = self.box_lottery[1]
+                                remaining.update({
+                                    "terminal": True,
+                                    "draw_status": reason,
+                                    "claim_success": True,
+                                    "claim_status": "业务终态",
+                                })
+                                log(f"账号{self.account_index} - 纸盒抽奖次数不可用：{reason}")
+                                persist_progress()
+                                break
+                        log(f"账号{self.account_index} - 纸盒抽奖第{index}次未成功：{reason}")
+                        persist_progress()
+                        continue
+                    data = response.get("data") if isinstance(response.get("data"), dict) else {}
+                    prizes = data.get("prizeList") if isinstance(data.get("prizeList"), list) else []
+                    record["prizes"] = [
+                        {
+                            "name": str(item.get("prizeTitle") or "未命名奖励"),
+                            "prize_type": item.get("prizeType"),
+                            "quantity": safe_int(
+                                item.get("quantity")
+                                or item.get("prizeNum")
+                                or item.get("num")
+                                or item.get("count"),
+                                1,
+                            ),
+                            "winCode": str(item.get("winCode") or ""),
+                            "claim_status": "待领取",
+                        }
+                        for item in prizes if isinstance(item, dict)
+                    ]
+                    record["draw_success"] = True
+                    record["draw_status"] = "抽奖成功" if prizes else "抽奖成功但无奖励"
+                    # Save winCode before claiming so a new Runner can claim only.
                     persist_progress()
-                except Exception:
-                    record.clear()
-                    record.update(before_reservation)
-                    log(f"账号{self.account_index} - 无法安全预留抽奖次数，本次不请求抽奖")
-                    return False
-                record["terminal"] = False
-            try:
-                response = self._browser_fetch_json_once(
-                    "POST",
-                    f"{self.base_url}{BOX_LOTTERY_TURN_PATH}",
-                    payload={"clientType": "MP-WEIXIN", "activityCode": BOX_LOTTERY_ACTIVITY_CODE},
-                    tag=f"纸盒抽奖第{index}次",
-                    dump_body_on_error=False,
-                    dump_json_on_success_false=False,
-                )
-                if not isinstance(response, dict) or response.get("success") is not True:
-                    reason = build_detail_reason(response, "抽奖未成功")
-                    record["draw_status"] = reason
-                    record["claim_status"] = "未执行"
-                    if any(marker in reason for marker in ("次数不足", "已达上限", "没有抽奖次数", "暂无抽奖机会", "暂无抽奖次数", "没有抽奖机会", "已抽完")):
+                    self._claim_box_prizes(record, persist_progress)
+                    persist_progress()
+                    log(
+                        f"账号{self.account_index} - 纸盒抽奖第{index}次："
+                        f"{record['draw_status']}；{record.get('claim_status') or '未确认'}"
+                    )
+                except Exception as exc:
+                    if truthy(record.get('draw_success')):
+                        record['terminal'] = False
+                        record['claim_success'] = False
+                        record['claim_status'] = '领奖待补偿'
+                    else:
+                        record["draw_status"] = "结果未知"
                         record["terminal"] = True
-                        record["claim_success"] = True
-                        record["claim_status"] = "业务终态"
-                        if index == 1:
-                            remaining = self.box_lottery[1]
-                            remaining.update({
-                                "terminal": True,
-                                "draw_status": reason,
-                                "claim_success": True,
-                                "claim_status": "业务终态",
-                            })
-                            log(f"账号{self.account_index} - 纸盒抽奖次数不可用：{reason}")
-                            persist_progress()
-                            break
-                    log(f"账号{self.account_index} - 纸盒抽奖第{index}次未成功：{reason}")
-                    persist_progress()
-                    continue
-                data = response.get("data") if isinstance(response.get("data"), dict) else {}
-                prizes = data.get("prizeList") if isinstance(data.get("prizeList"), list) else []
-                record["prizes"] = [
-                    {
-                        "name": str(item.get("prizeTitle") or "未命名奖励"),
-                        "prize_type": item.get("prizeType"),
-                        "quantity": safe_int(
-                            item.get("quantity")
-                            or item.get("prizeNum")
-                            or item.get("num")
-                            or item.get("count"),
-                            1,
-                        ),
-                        "winCode": str(item.get("winCode") or ""),
-                        "claim_status": "待领取",
-                    }
-                    for item in prizes if isinstance(item, dict)
-                ]
-                record["draw_success"] = True
-                record["draw_status"] = "抽奖成功" if prizes else "抽奖成功但无奖励"
-                # Save winCode before claiming so a new Runner can claim only.
-                persist_progress()
-                self._claim_box_prizes(record, persist_progress)
-                persist_progress()
-                log(
-                    f"账号{self.account_index} - 纸盒抽奖第{index}次："
-                    f"{record['draw_status']}；{record.get('claim_status') or '未确认'}"
-                )
-            except Exception as exc:
-                if truthy(record.get('draw_success')):
-                    record['terminal'] = False
-                    record['claim_success'] = False
-                    record['claim_status'] = '领奖待补偿'
-                else:
-                    record["draw_status"] = "结果未知"
-                    record["terminal"] = True
-                    record["claim_status"] = "未执行"
-                record["claim_detail"] = type(exc).__name__
-                log(f"账号{self.account_index} - 纸盒抽奖第{index}次需核查或补领，不重复已发起的抽奖")
-                try:
-                    persist_progress()
-                except Exception:
-                    return False
+                        record["claim_status"] = "未执行"
+                    record["claim_detail"] = type(exc).__name__
+                    log(f"账号{self.account_index} - 纸盒抽奖第{index}次需核查或补领，不重复已发起的抽奖")
+                    try:
+                        persist_progress()
+                    except Exception:
+                        return False
+            if box_lottery_complete(True, self.box_lottery):
+                break
+            if retry_round < retry_rounds - 1:
+                log(f"账号{self.account_index} - 纸盒抽奖本轮未完成，立即进入第 {retry_round + 2} 轮")
+                time.sleep(random.uniform(2, 4))
         return box_lottery_complete(True, self.box_lottery)
 
     def execute_campaign_vote(self) -> bool:
@@ -3575,20 +3582,25 @@ def sign_in_account(
                 pace_jitter = safe_float(os.getenv("PROTOCOL_PACING_JITTER_SECONDS"), 0.0) or 0.0
                 if pace_min > 0 or pace_jitter > 0:
                     time.sleep(max(0.0, pace_min + random.uniform(0, max(0.0, pace_jitter))))
-                protocol_bundle = protocol_login_bundle(username, password)
-                if isinstance(protocol_bundle, dict) and protocol_bundle.get("ok"):
-                    protocol_used = True
-                    protocol_token = str(protocol_bundle.get("access_token") or "")
-                    protocol_smt_status = str(protocol_bundle.get("smt_status") or "未知")
-                    result["protocol_login_used"] = True
-                    if protocol_smt_status in ("有", "无"):
-                        result["account_data"]["smt_status"] = protocol_smt_status
-                    log(f"账号{account_index} - ✅ 协议登录成功（SMT状态: {protocol_smt_status}）")
-                else:
+                for protocol_attempt in range(2):
+                    protocol_bundle = protocol_login_bundle(username, password)
+                    if isinstance(protocol_bundle, dict) and protocol_bundle.get("ok"):
+                        protocol_used = True
+                        protocol_token = str(protocol_bundle.get("access_token") or "")
+                        protocol_smt_status = str(protocol_bundle.get("smt_status") or "未知")
+                        result["protocol_login_used"] = True
+                        if protocol_smt_status in ("有", "无"):
+                            result["account_data"]["smt_status"] = protocol_smt_status
+                        log(f"账号{account_index} - ✅ 协议登录成功（SMT状态: {protocol_smt_status}）")
+                        break
                     reason = ""
                     if isinstance(protocol_bundle, dict):
                         reason = str(protocol_bundle.get("error") or "")
-                    log(f"账号{account_index} - ⚠️ 协议登录失败，回退浏览器登录: {redact_sensitive(reason[:120])}")
+                    if protocol_attempt == 0:
+                        log(f"账号{account_index} - ⚠️ 协议登录首次失败，立即重试: {redact_sensitive(reason[:120])}")
+                        time.sleep(2)
+                    else:
+                        log(f"账号{account_index} - ⚠️ 协议登录失败，回退浏览器登录: {redact_sensitive(reason[:120])}")
             browser = launch_login_browser(p, log)
             ua_string = build_mobile_ua(browser)
             context = browser.new_context(
